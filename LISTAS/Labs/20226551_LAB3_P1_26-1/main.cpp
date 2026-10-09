@@ -20,6 +20,7 @@ void eliminarOcurrencias(Lista&listaUsuarios,int usuario) {
                 anterior->siguiente = actual->siguiente;
             }
             actual = actual->siguiente;
+            nodoABorrar->siguiente = nullptr;
             delete nodoABorrar;
             listaUsuarios.longitud--;
         }else{
