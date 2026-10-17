@@ -48,9 +48,12 @@ void crearCromosoma(int valor,int*cromosoma) {
     }
 }
 
-bool calcularVelocidadesResultantes(int*cromosoma,int*tablas,int*discosOriginales,int*velocidadesResultantes) {
+bool calcularVelocidadesResultantes(int*cromosoma,int*tablas,
+    int*discosOriginales,int*velocidadesResultantes) {
 
-    copiarArreglo(CANT_DISCOS, discosOriginales, velocidadesResultantes);
+    copiarArreglo(CANT_DISCOS, discosOriginales,
+        velocidadesResultantes);
+
     for (int i = 0;i < CANT_TABLAS;i++) {
 
         int disco = cromosoma[i];
@@ -95,6 +98,7 @@ void buscarSolucionOptima(int*tablas,int*discos,int cantTablas,
 
     imprimirCromosoma(mejorCromosoma,mejorVelocidad);
 }
+
 int main() {
 
     int tablas[CANT_TABLAS]{150,100,80,50,120,10};

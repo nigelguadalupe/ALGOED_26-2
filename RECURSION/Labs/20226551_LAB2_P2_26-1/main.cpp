@@ -58,19 +58,6 @@ int main() {
 
     int posicion = buscarCandidato(0,1,aporte);
 
-    // int cantidad1=0;
-    // int cantidad2=0;
-    //
-    // for (int i=0;i<N;i++) {
-    //
-    //     if (aporte[i][posicion]!=0) {
-    //         cantidad1++;
-    //     }
-    //     if (aporte[posicion][i]!=0) {
-    //         cantidad2++;
-    //     }
-    // }
-    //int esAncestral = verificarAncestral(posicion,0,aporte);
 
     if (verificarAncestral(posicion,0,aporte)) {
         cout << "Para la matriz del ejemplo la solucion es el canario "<<posicion<<endl;

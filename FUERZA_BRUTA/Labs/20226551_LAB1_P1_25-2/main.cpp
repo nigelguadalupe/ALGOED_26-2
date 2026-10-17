@@ -24,10 +24,13 @@ void imprimirCromosoma(int*cromosoma,int cantControles,int costosTotales,int ben
             cout << i+1<<" ";
         }
     }
-    cout<<"},Costo total:"<<costosTotales<<", Beneficio:"<<beneficiosTotales<<", Falsos Negativos: "<<falsosTotales<<endl;
+    
+    cout<<"},Costo total:"<<costosTotales<<", Beneficio:"<<beneficiosTotales;
+    cout<<", Falsos Negativos: "<<falsosTotales<<endl;
 }
 
-void llenarCromosoma(int*cromosoma,int cantControles,int&costosTotales,int&beneficiosTotales,int&falsosTotales,Controles*controles) {
+void llenarCromosoma(int*cromosoma,int cantControles,int&costosTotales,int&beneficiosTotales,int&falsosTotales,
+    Controles*controles) {
 
     for (int i=0;i<cantControles;i++) {
         if (cromosoma[i] == 1) {
@@ -37,6 +40,7 @@ void llenarCromosoma(int*cromosoma,int cantControles,int&costosTotales,int&benef
         }
     }
 }
+
 //P, B y F seran los maximos
 
 void crearTodosLosCromosomas(int cantControles,Controles *controlesSeguridad,int P,int B,int F) {
@@ -44,6 +48,9 @@ void crearTodosLosCromosomas(int cantControles,Controles *controlesSeguridad,int
 
 
     int numCombinaciones = pow(2,cantControles) - 1;
+
+    int cantidadOpciones = 0;
+
     for (int control = 0; control <= numCombinaciones; control++) {
 
 
@@ -63,9 +70,17 @@ void crearTodosLosCromosomas(int cantControles,Controles *controlesSeguridad,int
             imprimirCromosoma(cromosoma,cantControles,costosTotales,beneficiosTotales,
                 falsosTotales);
 
+            cantidadOpciones++;
+
         }
+
+    }
+
+    if (cantidadOpciones == 0) {
+        cout << "No se pueden seleccionar controles de seguridad que cumplan todas las restricciones"<<endl;
     }
 }
+
 
 int main() {
 
@@ -92,4 +107,5 @@ int main() {
     crearTodosLosCromosomas(CANT_CONTROLES,controlesSeguridad,P,B,F);
 
     return 0;
+
 }
