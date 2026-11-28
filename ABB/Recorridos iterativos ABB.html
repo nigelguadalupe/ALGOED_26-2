@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recorridos iterativos ABB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Idea de layout: columna única para iPhone. Árbol arriba, explicación del paso, estado (pila/cola/salida),
+   código con la línea activa y una barra fija abajo con los controles. */
+:root{
+  --bg:#F4F6F9; --card:#FFFFFF; --ink:#14202E; --muted:#5A6878; --line:#D9E0E8; --line-strong:#AEB9C6;
+  --accent:#2563EB; --accent-soft:#E3ECFD;
+  --stack:#D99A0B; --stack-soft:#FFF0C7;
+  --done:#2A9A57; --done-soft:#D7F1E2;
+  --ant:#7C3AED;
+  --code-bg:#0F1824; --code-ink:#DCE6F2; --code-dim:#6F8199; --code-on:rgba(91,157,255,.22); --code-bar:#5B9DFF;
+  --k:#FF9D6B; --ty:#7DD3C0; --fn:#A8C7FF; --cm:#7C8CA3;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0D131B; --card:#151E29; --ink:#E7EDF4; --muted:#9AA7B6; --line:#263241; --line-strong:#41505F;
+    --accent:#6AA2FF; --accent-soft:#1B2B47;
+    --stack:#E3A71C; --stack-soft:#3A2E10;
+    --done:#3DBA73; --done-soft:#123524;
+    --ant:#A78BFA;
+    --code-bg:#0A1119;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0D131B; --card:#151E29; --ink:#E7EDF4; --muted:#9AA7B6; --line:#263241; --line-strong:#41505F;
+  --accent:#6AA2FF; --accent-soft:#1B2B47;
+  --stack:#E3A71C; --stack-soft:#3A2E10;
+  --done:#3DBA73; --done-soft:#123524;
+  --ant:#A78BFA;
+  --code-bg:#0A1119;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  -webkit-text-size-adjust:100%;
+  padding:calc(env(safe-area-inset-top) + 14px) max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right));}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding-bottom:calc(230px + env(safe-area-inset-bottom))}
+h1{font-size:21px;line-height:1.2;margin:0;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--muted);font-size:13px}
+
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.tab{appearance:none;border:0;background:transparent;color:var(--muted);font:500 11.5px var(--font-body);padding:10px 2px;border-radius:9px;min-height:44px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--accent);color:#fff}
+.tab:focus-visible,.btn:focus-visible,input[type=range]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.how{margin:0;font-size:12.5px;color:var(--muted)}
+.how b{color:var(--ink);font-weight:600}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.tree svg{display:block;width:100%;height:auto;max-height:188px;margin:0 auto}
+.edge{stroke:var(--line-strong);stroke-width:1.5}
+.nd circle.body{fill:var(--card);stroke:var(--line-strong);stroke-width:1.6;transition:fill .2s,stroke .2s}
+.nd text{font:600 13px var(--font-mono);fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.nd.stack circle.body{fill:var(--stack-soft);stroke:var(--stack)}
+.nd.done circle.body{fill:var(--done-soft);stroke:var(--done)}
+.nd .ring{fill:none;stroke:var(--accent);stroke-width:3;opacity:0;transition:opacity .2s}
+.nd .ring2{fill:none;stroke:var(--ant);stroke-width:2.2;stroke-dasharray:4 3;opacity:0;transition:opacity .2s}
+.nd.focus .ring{opacity:1}
+.nd.ant .ring2{opacity:1}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:11.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--line-strong);background:var(--card);flex:none}
+.dot.f{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.dot.s{border-color:var(--stack);background:var(--stack-soft)}
+.dot.d{border-color:var(--done);background:var(--done-soft)}
+.dot.a{border:2px dashed var(--ant)}
+
+.msg{display:flex;gap:10px;align-items:flex-start;border-left:4px solid var(--accent);padding:10px 12px;min-height:64px}
+.msg .ln{flex:none;font:600 11px var(--font-mono);color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:3px 7px;margin-top:1px;white-space:nowrap}
+.msg p{margin:0;font-size:14.5px}
+
+.state{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+.row>.lab{flex:none;width:74px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.vars{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 12.5px var(--font-mono);border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg);white-space:nowrap}
+.chip i{font-style:normal;color:var(--muted)}
+.chip.nul b{color:var(--ant)}
+.chip.un b{color:var(--muted);font-weight:400}
+.slots{display:flex;gap:5px;overflow-x:auto;min-width:0;flex:1;padding:14px 2px 2px;min-height:52px}
+.slot{flex:none;position:relative;min-width:38px;height:34px;display:grid;place-items:center;font:600 13px var(--font-mono);border-radius:8px;border:1.5px solid var(--stack);background:var(--stack-soft)}
+.slot .tag{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font:600 9.5px var(--font-body);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.empty{color:var(--muted);font-size:13px;align-self:center;padding-top:10px}
+.outs{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-height:34px}
+.out{min-width:34px;height:34px;display:grid;place-items:center;font:600 13px var(--font-mono);border-radius:8px;border:1.5px solid var(--done);background:var(--done-soft)}
+
+.code{position:relative;background:var(--code-bg);border-radius:14px;overflow:auto;max-height:370px;border:1px solid #1C2A3B}
+.code-in{min-width:max-content;padding:8px 0}
+.cl{display:flex;font:400 12.5px/20px var(--font-mono);color:var(--code-ink);border-left:3px solid transparent;transition:background .15s}
+.cl .n{flex:none;width:30px;text-align:right;padding-right:10px;color:var(--code-dim);user-select:none}
+.cl .t{white-space:pre;padding-right:14px}
+.cl.on{background:var(--code-on);border-left-color:var(--code-bar)}
+.cl.on .n{color:var(--code-bar)}
+.k{color:var(--k)}.ty{color:var(--ty)}.fn{color:var(--fn)}.cm{color:var(--cm)}
+.note{margin:0;font-size:12px;color:var(--muted)}
+
+.bar{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 94%,transparent);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  padding:10px max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 10px) max(16px,env(safe-area-inset-left))}
+.bar-in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.now{display:flex;flex-direction:column;background:var(--code-bg);color:var(--code-ink);border-radius:10px;padding:6px 10px;min-height:48px;overflow:hidden}
+.nl{display:flex;gap:10px;font:400 12px/18px var(--font-mono)}
+.nl .nn{flex:none;min-width:22px;text-align:right;color:var(--code-bar);font-weight:600}
+.nl .nt{white-space:pre;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.scrub{display:flex;align-items:center;gap:10px}
+.scrub input{flex:1;min-width:0;height:28px;accent-color:var(--accent)}
+.cnt{font:500 12px var(--font-mono);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ctrls{display:grid;grid-template-columns:1fr 1fr 1.5fr 1fr 1fr;gap:8px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;min-height:48px;
+  display:grid;place-items:center;font:600 13px var(--font-body);cursor:pointer;padding:0}
+.btn svg{width:22px;height:22px;fill:currentColor}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.35;cursor:default}
+.btn:active:not(:disabled){transform:scale(.97)}
+@media (min-width:760px){
+  .wrap{max-width:1040px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 16px;align-items:start;padding-bottom:calc(200px + env(safe-area-inset-bottom))}
+  .wrap>header,.wrap>.tabs,.wrap>.how{grid-column:1/-1}
+  .wrap>.tree{grid-column:1;grid-row:4}
+  .wrap>.msg{grid-column:1;grid-row:5}
+  .wrap>.state{grid-column:1;grid-row:6}
+  .wrap>.code{grid-column:2;grid-row:4/span 3;max-height:560px}
+  .wrap>.note{grid-column:2;grid-row:7}
+  .bar-in{max-width:1040px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Recorridos iterativos del ABB</h1>
+    <p class="sub">Árbol de tu <span style="font-family:var(--font-mono)">main</span>: 10, 5, 20, 2, 6, 15, 25, 30</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Tipo de recorrido" id="tabs"></div>
+  <p class="how" id="how"></p>
+
+  <section class="card tree" aria-label="Árbol">
+    <svg viewBox="0 0 340 206" role="img" aria-label="Árbol binario de búsqueda con los nodos 10, 5, 20, 2, 6, 15, 25 y 30" id="svg"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card msg" aria-live="polite">
+    <span class="ln" id="ln">Línea 1</span>
+    <p id="msg"></p>
+  </section>
+
+  <section class="card state" aria-label="Estado">
+    <div class="row"><span class="lab">Variables</span><div class="vars" id="vars"></div></div>
+    <div class="row"><span class="lab" id="slotLab">Pila</span><div class="slots" id="slots"></div></div>
+    <div class="row"><span class="lab">Salida</span><div class="outs" id="outs"></div></div>
+  </section>
+
+  <section class="code" id="code" aria-label="Código"><div class="code-in" id="codeIn"></div></section>
+  <p class="note">Versión simplificada: en tu biblioteca apilas un <span style="font-family:var(--font-mono)">ElementoPila</span> con <span style="font-family:var(--font-mono)">.nodoArbol</span> en vez del puntero directo.</p>
+</div>
+
+<div class="bar">
+  <div class="bar-in">
+    <div class="now" id="now" aria-hidden="true"></div>
+    <div class="scrub">
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Paso del recorrido">
+      <span class="cnt" id="cnt">Paso 1 de 1</span>
+    </div>
+    <div class="ctrls">
+      <button class="btn" id="bReset" aria-label="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM9.5 12 19 5v14z"/></svg></button>
+      <button class="btn" id="bPrev" aria-label="Paso anterior"><svg viewBox="0 0 24 24"><path d="M15.5 5 7 12l8.5 7z"/></svg></button>
+      <button class="btn main" id="bPlay" aria-label="Reproducir"></button>
+      <button class="btn" id="bNext" aria-label="Paso siguiente"><svg viewBox="0 0 24 24"><path d="m8.5 5 8.5 7-8.5 7z"/></svg></button>
+      <button class="btn" id="bSpeed" aria-label="Velocidad">1x</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Árbol de ejemplo (el del main) ---------- */
+var T={10:{l:5,r:20},5:{l:2,r:6},20:{l:15,r:25},25:{l:null,r:30},2:{l:null,r:null},6:{l:null,r:null},15:{l:null,r:null},30:{l:null,r:null}};
+var ROOT=10;
+function izq(n){return T[n].l;}
+function der(n){return T[n].r;}
+function fmt(v){return v===null?'nullptr':String(v);}
+
+function mk(){
+  var s={stack:[],queue:[],out:[],vars:{},steps:[]};
+  s.snap=function(lines,msg,focus){
+    s.steps.push({lines:lines,msg:msg,focus:focus===undefined?null:focus,
+      stack:s.stack.slice(),queue:s.queue.slice(),out:s.out.slice(),vars:Object.assign({},s.vars)});
+  };
+  return s;
+}
+
+/* ---------- Simulaciones: cada snap() es una línea (o grupo) que se ejecuta ---------- */
+function simPre(){
+  var s=mk(),d;
+  s.vars.nodo=ROOT; s.snap([2],'nodo apunta a la raíz ('+ROOT+').',ROOT);
+  s.snap([3],'Se crea la pila, vacía por ahora.',null);
+  s.snap([4],'¿nodo != nullptr? Sí, el árbol tiene raíz.',ROOT);
+  s.stack.push(ROOT); s.snap([5],'apilar('+ROOT+'): la raíz entra a la pila.',ROOT);
+  while(s.stack.length){
+    s.snap([6],'while: la pila no está vacía, entra.',null);
+    d=s.stack.pop(); s.vars.d=d; s.snap([7],'desapilar: d = '+d+'. Sale lo último que entró.',d);
+    s.out.push(d); s.snap([8],'Imprime '+d+' (la raíz va primero).',d);
+    if(der(d)!==null){
+      s.snap([9],'d->derecha = '+der(d)+', existe.',d);
+      s.stack.push(der(d)); s.snap([10],'apilar('+der(d)+'): el derecho se apila primero.',d);
+    } else s.snap([9],'d->derecha es nullptr: no se apila nada.',d);
+    if(izq(d)!==null){
+      s.snap([11],'d->izquierda = '+izq(d)+', existe.',d);
+      s.stack.push(izq(d)); s.snap([12],'apilar('+izq(d)+'): el izquierdo queda en la cima y saldrá antes.',d);
+    } else s.snap([11],'d->izquierda es nullptr: no se apila nada.',d);
+  }
+  s.vars.d=undefined;
+  s.snap([6],'La pila quedó vacía: el while termina.',null);
+  s.snap([14],'Fin. Salida: '+s.out.join(' ')+'.',null);
+  return s.steps;
+}
+
+function simIn(){
+  var s=mk(),nodo=ROOT,d;
+  s.vars.nodo=nodo; s.snap([2],'nodo apunta a la raíz ('+ROOT+').',nodo);
+  s.snap([3],'Se crea la pila, vacía por ahora.',null);
+  while(true){
+    if(!(nodo!==null||s.stack.length)){
+      s.snap([4,5],'nodo es nullptr y la pila está vacía: el while termina.',null); break;
+    }
+    s.snap([4,5], nodo!==null ? 'while: nodo != nullptr es verdadero, entra.' : 'while: nodo es nullptr, pero la pila no está vacía, entra.', nodo);
+    if(nodo!==null){
+      s.snap([6],'if (nodo != nullptr): sí, nodo = '+nodo+'.',nodo);
+      s.stack.push(nodo); s.snap([7],'apilar('+nodo+'): se guarda para volver a él luego.',nodo);
+      nodo=izq(nodo); s.vars.nodo=nodo;
+      s.snap([8], nodo===null ? 'nodo = nodo->izquierda: es nullptr, no hay más hacia la izquierda.' : 'nodo = nodo->izquierda: baja a '+nodo+'.', nodo);
+    } else {
+      s.snap([6,9],'nodo es nullptr: va al else, toca desapilar.',null);
+      d=s.stack.pop(); s.vars.d=d; s.snap([10],'desapilar: d = '+d+'.',d);
+      s.out.push(d); s.snap([11],'Imprime '+d+' (ya se recorrió todo su lado izquierdo).',d);
+      nodo=der(d); s.vars.nodo=nodo;
+      s.snap([12], nodo===null ? 'nodo = d->derecha: es nullptr, no hay hijo derecho.' : 'nodo = d->derecha: pasa a '+nodo+'.', nodo);
+    }
+  }
+  s.vars.d=undefined;
+  s.snap([15],'Fin. Salida: '+s.out.join(' ')+' (queda ordenada de menor a mayor).',null);
+  return s.steps;
+}
+
+function simPost(){
+  var s=mk(),nodo=ROOT,ant=null,tope,r;
+  s.vars.nodo=nodo; s.snap([2],'nodo apunta a la raíz ('+ROOT+').',nodo);
+  s.vars.anterior=null; s.snap([3],'anterior = nullptr: todavía no se imprimió nada.',null);
+  s.snap([4],'Se crea la pila, vacía por ahora.',null);
+  while(true){
+    if(!(nodo!==null||s.stack.length)){
+      s.snap([5,6],'nodo es nullptr y la pila está vacía: el while termina.',null); break;
+    }
+    s.snap([5,6], nodo!==null ? 'while: nodo != nullptr es verdadero, entra.' : 'while: nodo es nullptr, pero la pila no está vacía, entra.', nodo);
+    if(nodo!==null){
+      s.snap([7],'if (nodo != nullptr): sí, nodo = '+nodo+'.',nodo);
+      s.stack.push(nodo); s.snap([8],'apilar('+nodo+').',nodo);
+      nodo=izq(nodo); s.vars.nodo=nodo;
+      s.snap([9], nodo===null ? 'nodo = nodo->izquierda: es nullptr.' : 'nodo = nodo->izquierda: baja a '+nodo+'.', nodo);
+    } else {
+      s.snap([7,10],'nodo es nullptr: va al else.',null);
+      tope=s.stack[s.stack.length-1]; s.vars.tope=tope;
+      s.snap([11],'tope = cima(pila) = '+tope+'. Solo se mira, no se desapila.',tope);
+      r=der(tope);
+      if(r!==null && r!==ant){
+        s.snap([12,13],'tope->derecha = '+r+' existe y aún no se visitó (anterior = '+fmt(ant)+'): hay que ir por la derecha.',tope);
+        nodo=r; s.vars.nodo=nodo; s.snap([14],'nodo = tope->derecha: baja a '+nodo+'.',nodo);
+      } else {
+        s.snap([12,13,15], r===null ? 'tope->derecha es nullptr: no hay nada pendiente a la derecha.' : 'tope->derecha ('+r+') es el anterior: ya se imprimió.', tope);
+        s.out.push(tope); s.snap([16],'Imprime '+tope+' (sus dos hijos ya salieron).',tope);
+        ant=tope; s.vars.anterior=ant; s.snap([17],'anterior = '+tope+': recuerda lo último impreso.',tope);
+        s.stack.pop(); s.snap([18],'desapilar: '+tope+' sale de la pila. Solo se desapila al imprimir.',tope);
+        s.vars.tope=undefined;
+      }
+    }
+  }
+  s.snap([22],'Fin. Salida: '+s.out.join(' ')+' (la raíz sale al final).',null);
+  return s.steps;
+}
+
+function simAmp(){
+  var s=mk(),a;
+  s.snap([2],'Se crea la cola, vacía por ahora.',null);
+  s.snap([3],'¿arbol.raiz != nullptr? Sí.',ROOT);
+  s.queue.push(ROOT); s.snap([4],'encolar('+ROOT+'): la raíz entra a la cola.',ROOT);
+  while(s.queue.length){
+    s.snap([5],'while: la cola no está vacía, entra.',null);
+    a=s.queue.shift(); s.vars.a=a; s.snap([6],'desencolar: a = '+a+'. Sale el que lleva más tiempo esperando.',a);
+    s.out.push(a); s.snap([7],'Imprime '+a+'.',a);
+    if(izq(a)!==null){
+      s.snap([8],'a->izquierda = '+izq(a)+', existe.',a);
+      s.queue.push(izq(a)); s.snap([9],'encolar('+izq(a)+'): se pone al final de la cola.',a);
+    } else s.snap([8],'a->izquierda es nullptr: no se encola nada.',a);
+    if(der(a)!==null){
+      s.snap([10],'a->derecha = '+der(a)+', existe.',a);
+      s.queue.push(der(a)); s.snap([11],'encolar('+der(a)+'): se pone al final de la cola.',a);
+    } else s.snap([10],'a->derecha es nullptr: no se encola nada.',a);
+  }
+  s.vars.a=undefined;
+  s.snap([5],'La cola quedó vacía: el while termina.',null);
+  s.snap([13],'Fin. Salida: '+s.out.join(' ')+' (nivel por nivel).',null);
+  return s.steps;
+}
+
+
+function simAmpDatos(){
+  var s=mk(),dato,n,cur,path,k;
+  s.snap([2],'¿arbol.raiz == nullptr? No, el árbol tiene raíz: sigue.',ROOT);
+  s.snap([3],'Se crea la cola, vacía por ahora. Guardará solo DATOS (números), no nodos.',null);
+  s.queue.push(ROOT); s.snap([4],'encolar('+ROOT+'): entra el dato de la raíz.',ROOT);
+  while(s.queue.length){
+    s.snap([5],'while: la cola no está vacía, entra.',null);
+    dato=s.queue.shift(); s.vars.dato=dato; s.snap([6],'desencolar: dato = '+dato+'. Es solo un número: no sabe quiénes son sus hijos.',dato);
+    s.out.push(dato); s.snap([7],'Imprime '+dato+'.',dato);
+    s.vars.n=undefined; cur=ROOT; path=[ROOT]; while(cur!==dato){cur=dato<cur?izq(cur):der(cur); path.push(cur);}
+    for(k=0;k<path.length;k++){
+      if(path[k]===dato) s.snap([8],'buscarIterativo: '+path[k]+' == '+dato+', lo encontró. Ya tiene el nodo.',path[k]);
+      else s.snap([8],'buscarIterativo: '+path[k]+' '+(dato<path[k]?'> '+dato+', baja a la izquierda.':'< '+dato+', baja a la derecha.'),path[k]);
+    }
+    n=dato; s.vars.n=n;
+    if(izq(n)!==null){
+      s.snap([9],'n->izquierda = '+izq(n)+', existe.',n);
+      s.queue.push(izq(n)); s.snap([10],'encolar('+izq(n)+'): se encola su dato.',n);
+    } else s.snap([9],'n->izquierda es nullptr: no se encola nada.',n);
+    if(der(n)!==null){
+      s.snap([11],'n->derecha = '+der(n)+', existe.',n);
+      s.queue.push(der(n)); s.snap([12],'encolar('+der(n)+'): se encola su dato.',n);
+    } else s.snap([11],'n->derecha es nullptr: no se encola nada.',n);
+  }
+  s.vars.dato=undefined; s.vars.n=undefined;
+  s.snap([5],'La cola quedó vacía: el while termina.',null);
+  s.snap([14],'Fin. Salida: '+s.out.join(' ')+'. Misma salida, pero con una búsqueda extra por nodo.',null);
+  return s.steps;
+}
+
+/* ---------- Código mostrado ---------- */
+var CODE_PRE=[
+'void preOrden(ABB &arbol) {',
+'  Nodo *nodo = arbol.raiz;',
+'  Pila pila; construir(pila);',
+'  if (nodo != nullptr)',
+'    apilar(pila, nodo);',
+'  while (not esPilaVacia(pila)) {',
+'    Nodo *d = desapilar(pila);',
+'    cout << d->numero;',
+'    if (d->derecha != nullptr)',
+'      apilar(pila, d->derecha);',
+'    if (d->izquierda != nullptr)',
+'      apilar(pila, d->izquierda);',
+'  }',
+'}'];
+var CODE_IN=[
+'void enOrden(ABB &arbol) {',
+'  Nodo *nodo = arbol.raiz;',
+'  Pila pila; construir(pila);',
+'  while (nodo != nullptr or',
+'         not esPilaVacia(pila)) {',
+'    if (nodo != nullptr) {',
+'      apilar(pila, nodo);',
+'      nodo = nodo->izquierda;',
+'    } else {',
+'      Nodo *d = desapilar(pila);',
+'      cout << d->numero;',
+'      nodo = d->derecha;',
+'    }',
+'  }',
+'}'];
+var CODE_POST=[
+'void postOrden(ABB &arbol) {',
+'  Nodo *nodo = arbol.raiz;',
+'  Nodo *anterior = nullptr;',
+'  Pila pila; construir(pila);',
+'  while (nodo != nullptr or',
+'         not esPilaVacia(pila)) {',
+'    if (nodo != nullptr) {',
+'      apilar(pila, nodo);',
+'      nodo = nodo->izquierda;',
+'    } else {',
+'      Nodo *tope = cima(pila);',
+'      if (tope->derecha != nullptr and',
+'          tope->derecha != anterior) {',
+'        nodo = tope->derecha;',
+'      } else {',
+'        cout << tope->numero;',
+'        anterior = tope;',
+'        desapilar(pila); // solo aquí',
+'      }',
+'    }',
+'  }',
+'}'];
+var CODE_AMP=[
+'void amplitud(ABB &arbol) {',
+'  Cola cola; construir(cola);',
+'  if (arbol.raiz != nullptr)',
+'    encolar(cola, arbol.raiz);',
+'  while (not esColaVacia(cola)) {',
+'    Nodo *a = desencolar(cola);',
+'    cout << a->numero;',
+'    if (a->izquierda != nullptr)',
+'      encolar(cola, a->izquierda);',
+'    if (a->derecha != nullptr)',
+'      encolar(cola, a->derecha);',
+'  }',
+'}'];
+
+var CODE_AMPD=[
+'void amplitud(ABB &arbol) {',
+'  if (arbol.raiz == nullptr) return;',
+'  Cola cola; construir(cola);',
+'  encolar(cola, arbol.raiz->numero);',
+'  while (not esColaVacia(cola)) {',
+'    int dato = desencolar(cola);',
+'    cout << dato;',
+'    Nodo *n = buscarIterativo(arbol, dato);',
+'    if (n->izquierda != nullptr)',
+'      encolar(cola, n->izquierda->numero);',
+'    if (n->derecha != nullptr)',
+'      encolar(cola, n->derecha->numero);',
+'  }',
+'}'];
+
+var TABS=[
+ {id:'pre', name:'Pre', kind:'pila', code:CODE_PRE, sim:simPre, vars:['nodo','d'],
+  how:'<b>Raíz, izquierda, derecha.</b> Usa una pila.'},
+ {id:'en', name:'En-orden', kind:'pila', code:CODE_IN, sim:simIn, vars:['nodo','d'],
+  how:'<b>Izquierda, raíz, derecha.</b> Usa una pila.'},
+ {id:'post', name:'Post', kind:'pila', code:CODE_POST, sim:simPost, vars:['nodo','tope','anterior'],
+  how:'<b>Izquierda, derecha, raíz.</b> Pila más la variable anterior.'},
+ {id:'amp', name:'Amplitud', kind:'cola', code:CODE_AMP, sim:simAmp, vars:['a'],
+  how:'<b>Nivel por nivel.</b> Usa una cola.'},
+ {id:'ampd', name:'Solo datos', kind:'cola', code:CODE_AMPD, sim:simAmpDatos, vars:['dato','n'],
+  how:'<b>Amplitud con la cola solo de datos.</b> Cada dato se busca en el ABB (buscarIterativo) para recuperar su nodo. Solo sirve en ABB y cuesta O(n log n).'}
+];
+
+/* ---------- Interfaz (solo en el navegador) ---------- */
+if(typeof document!=='undefined'){
+(function(){
+  var POS={10:[163,26],5:[92,80],20:[234,80],2:[50,134],6:[134,134],15:[200,134],25:[268,134],30:[314,188]};
+  var $=function(id){return document.getElementById(id);};
+  var svg=$('svg'),nodeEls={};
+  var NS='http://www.w3.org/2000/svg';
+  function el(name,attrs,parent){var e=document.createElementNS(NS,name);for(var k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+  Object.keys(T).forEach(function(p){
+    [T[p].l,T[p].r].forEach(function(c){ if(c!==null){
+      var a=POS[p],b=POS[c]; el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],'class':'edge'},svg);
+    }});
+  });
+  Object.keys(POS).forEach(function(id){
+    var g=el('g',{'class':'nd'},svg); nodeEls[id]=g;
+    el('circle',{'class':'ring2',cx:POS[id][0],cy:POS[id][1],r:24},g);
+    el('circle',{'class':'ring',cx:POS[id][0],cy:POS[id][1],r:21},g);
+    el('circle',{'class':'body',cx:POS[id][0],cy:POS[id][1],r:17},g);
+    var t=el('text',{x:POS[id][0],y:POS[id][1]},g); t.textContent=id;
+  });
+
+  var cur=0,idx=0,timer=null,speeds=[1,2,4],spIdx=0,reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  TABS.forEach(function(t){t.steps=t.sim();});
+
+  var tabsEl=$('tabs');
+  TABS.forEach(function(t,i){
+    var b=document.createElement('button'); b.className='tab'; b.type='button'; b.id='tab-'+t.id;
+    b.setAttribute('role','tab'); b.textContent=t.name; b.addEventListener('click',function(){selectTab(i);});
+    tabsEl.appendChild(b);
+  });
+
+  var PLAY='<svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg>',PAUSE='<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  var RX=/\/\/.*$|\b(void|if|else|while|not|or|and|nullptr)\b|\b(Nodo|Pila|Cola|ABB)\b|\b(apilar|desapilar|cima|construir|esPilaVacia|esColaVacia|encolar|desencolar|cout)\b/g;
+  function hl(line){
+    var out='',last=0,m;RX.lastIndex=0;
+    while((m=RX.exec(line))){
+      out+=esc(line.slice(last,m.index));
+      var cls=m[0].indexOf('//')===0?'cm':m[1]?'k':m[2]?'ty':'fn';
+      out+='<span class="'+cls+'">'+esc(m[0])+'</span>'; last=m.index+m[0].length;
+    }
+    return out+esc(line.slice(last));
+  }
+
+  var lineEls=[];
+  function buildCode(){
+    var box=$('codeIn'); box.innerHTML=''; lineEls=[];
+    TABS[cur].code.forEach(function(ln,i){
+      var d=document.createElement('div'); d.className='cl';
+      d.innerHTML='<span class="n">'+(i+1)+'</span><span class="t">'+hl(ln)+'</span>';
+      box.appendChild(d); lineEls.push(d);
+    });
+    $('code').scrollTop=0;
+  }
+
+  function buildLegend(){
+    var t=TABS[cur];
+    $('legend').innerHTML='<span><i class="dot f"></i>Actual</span><span><i class="dot s"></i>En la '+t.kind+'</span><span><i class="dot d"></i>Impreso</span>'+(t.id==='post'?'<span><i class="dot a"></i>anterior</span>':'');
+    $('slotLab').textContent=t.kind==='pila'?'Pila':'Cola';
+    $('how').innerHTML=t.how;
+  }
+
+  function fmtLines(a){
+    var s=a.slice().sort(function(x,y){return x-y;}),parts=[],i=0;
+    while(i<s.length){var j=i;while(j+1<s.length&&s[j+1]===s[j]+1)j++;parts.push(j>i?s[i]+'–'+s[j]:''+s[i]);i=j+1;}
+    return (s.length>1?'Líneas ':'Línea ')+parts.join(', ');
+  }
+
+  function render(){
+    var t=TABS[cur],st=t.steps[idx],last=t.steps.length-1;
+    var bag=t.kind==='pila'?st.stack:st.queue;
+    Object.keys(nodeEls).forEach(function(id){
+      var n=+id,g=nodeEls[id],done=st.out.indexOf(n)>=0;
+      g.classList.toggle('done',done);
+      g.classList.toggle('stack',!done&&bag.indexOf(n)>=0);
+      g.classList.toggle('focus',st.focus===n);
+      g.classList.toggle('ant',t.id==='post'&&st.vars.anterior===n);
+    });
+    lineEls.forEach(function(e,i){e.classList.toggle('on',st.lines.indexOf(i+1)>=0);});
+    var first=lineEls[Math.min.apply(null,st.lines)-1],box=$('code');
+    if(first){
+      var top=first.offsetTop,h=first.offsetHeight;
+      if(top<box.scrollTop+10||top+h>box.scrollTop+box.clientHeight-10){
+        box.scrollTo({top:Math.max(0,top-box.clientHeight/2+h/2),behavior:reduce?'auto':'smooth'});
+      }
+    }
+    var ls=st.lines.slice().sort(function(x,y){return x-y;}),nh='';
+    ls.slice(0,2).forEach(function(l){nh+='<div class="nl"><span class="nn">'+l+'</span><span class="nt">'+hl(t.code[l-1])+'</span></div>';});
+    if(ls.length>2){nh+='<div class="nl"><span class="nn">+'+(ls.length-2)+'</span><span class="nt" style="color:var(--code-dim)">'+(ls.length-2>1?'líneas más':'línea más')+'</span></div>';}
+    $('now').innerHTML=nh;
+    $('ln').textContent=fmtLines(st.lines); $('msg').textContent=st.msg;
+    var v=$('vars'); v.innerHTML='';
+    t.vars.forEach(function(name){
+      var val=st.vars[name],c=document.createElement('span');
+      c.className='chip'+(val===null?' nul':val===undefined?' un':'');
+      c.innerHTML='<i>'+name+' = </i><b>'+(val===undefined?'—':fmt(val))+'</b>'; v.appendChild(c);
+    });
+    var sl=$('slots'); sl.innerHTML='';
+    if(!bag.length){var e=document.createElement('span');e.className='empty';e.textContent=t.kind==='pila'?'vacía':'vacía';sl.appendChild(e);}
+    bag.forEach(function(n,i){
+      var d=document.createElement('span'); d.className='slot'; d.textContent=n;
+      var tag='';
+      if(t.kind==='pila'){ if(i===bag.length-1)tag='cima'; else if(i===0)tag='fondo'; }
+      else { if(i===0)tag='frente'; else if(i===bag.length-1)tag='final'; }
+      if(bag.length===1)tag=t.kind==='pila'?'cima':'frente';
+      if(tag){var s=document.createElement('span');s.className='tag';s.textContent=tag;d.appendChild(s);}
+      sl.appendChild(d);
+    });
+    var o=$('outs'); o.innerHTML='';
+    if(!st.out.length){var e2=document.createElement('span');e2.className='empty';e2.textContent='aún nada';o.appendChild(e2);}
+    st.out.forEach(function(n){var d=document.createElement('span');d.className='out';d.textContent=n;o.appendChild(d);});
+    var sc=$('scrub'); sc.max=last; sc.value=idx;
+    $('cnt').textContent='Paso '+(idx+1)+' de '+(last+1);
+    $('bPrev').disabled=idx===0; $('bReset').disabled=idx===0; $('bNext').disabled=idx===last;
+    $('bPlay').innerHTML=timer?PAUSE:PLAY; $('bPlay').setAttribute('aria-label',timer?'Pausar':'Reproducir');
+  }
+
+  function stop(){if(timer){clearInterval(timer);timer=null;}}
+  function go(i){idx=Math.max(0,Math.min(TABS[cur].steps.length-1,i));render();}
+  function play(){
+    if(timer){stop();render();return;}
+    if(idx>=TABS[cur].steps.length-1)idx=0;
+    timer=setInterval(function(){
+      if(idx>=TABS[cur].steps.length-1){stop();render();return;}
+      idx++;render();
+      if(idx>=TABS[cur].steps.length-1){stop();render();}
+    },1150/speeds[spIdx]);
+    render();
+  }
+  function selectTab(i){
+    stop(); cur=i; idx=0;
+    TABS.forEach(function(t,k){$('tab-'+t.id).setAttribute('aria-selected',k===i?'true':'false');});
+    buildCode(); buildLegend(); render();
+  }
+
+  $('bNext').addEventListener('click',function(){stop();go(idx+1);});
+  $('bPrev').addEventListener('click',function(){stop();go(idx-1);});
+  $('bReset').addEventListener('click',function(){stop();go(0);});
+  $('bPlay').addEventListener('click',play);
+  $('bSpeed').addEventListener('click',function(){
+    spIdx=(spIdx+1)%speeds.length; $('bSpeed').textContent=speeds[spIdx]+'x';
+    if(timer){stop();play();}
+  });
+  $('scrub').addEventListener('input',function(e){stop();go(+e.target.value);});
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight'){stop();go(idx+1);}
+    else if(e.key==='ArrowLeft'){stop();go(idx-1);}
+    else if(e.key===' '&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT'){e.preventDefault();play();}
+  });
+
+  selectTab(0);
+})();
+}
+</script>
+</body>
+</html>
